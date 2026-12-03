@@ -945,6 +945,12 @@
   /* ---------------- 试卷导出 ---------------- */
   var RANGES = [{ id: "grade", label: "本年级" }, { id: "below", label: "本年级及以下" }, { id: "all", label: "全部年级" }];
   var COUNTS = [20, 30, 40, 50];
+  var TYPES = [{ id: "all", label: "全部题型" }, { id: "choice", label: "选择题" }, { id: "fill", label: "填空题" }];
+
+  function typeLabel(t) {
+    for (var i = 0; i < TYPES.length; i++) if (TYPES[i].id === t) return TYPES[i].label;
+    return "全部题型";
+  }
 
   function rangeLabel(r) {
     for (var i = 0; i < RANGES.length; i++) if (RANGES[i].id === r) return RANGES[i].label;
@@ -1007,7 +1013,11 @@
   function combinedExportPool(cfg) {
     var bank = cfg.source === "gen" ? [] : buildBankPool(cfg.grade, cfg.range, cfg.subjects);
     var gen = cfg.source === "bank" ? [] : buildGeneratedPool(cfg.grade, cfg.range, cfg.subjects);
-    return dedupePool(bank.concat(gen));
+    var pool = dedupePool(bank.concat(gen));
+    if (cfg.qtype && cfg.qtype !== "all") {
+      pool = pool.filter(function (q) { return (q.type || "choice") === cfg.qtype; });
+    }
+    return pool;
   }
   function defaultExportConfig() {
     return {
@@ -1016,6 +1026,7 @@
       subjects: gradeSubjects(currentUser.grade).slice(),
       count: 20,
       source: "mix",
+      qtype: "all",
       withAnswers: true
     };
   }
@@ -1071,8 +1082,8 @@
     exportPaper = {
       grade: cfg.grade,
       total: n,
-      title: GRADE_NAMES[cfg.grade] + " 综合练习卷",
-      subtitle: "出题范围：" + rangeLabel(cfg.range) + " · 学科：" + order.map(function (s) { return SUBJECTS[s].name; }).join("、"),
+      title: GRADE_NAMES[cfg.grade] + " " + (cfg.qtype === "all" ? "综合练习卷" : typeLabel(cfg.qtype) + "专项练习卷"),
+      subtitle: "出题范围：" + rangeLabel(cfg.range) + " · 学科：" + order.map(function (s) { return SUBJECTS[s].name; }).join("、") + " · 题型：" + typeLabel(cfg.qtype),
       dateText: now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日",
       sections: sections
     };
@@ -1082,6 +1093,9 @@
   function paperHTML(paper) {
     var hasFill = paper.sections.some(function (sec) {
       return sec.questions.some(function (q) { return q.type === "fill"; });
+    });
+    var hasChoice = paper.sections.some(function (sec) {
+      return sec.questions.some(function (q) { return q.type !== "fill"; });
     });
     var sectionsHTML = paper.sections.map(function (sec, si) {
       var meta = SUBJECTS[sec.subject];
@@ -1115,9 +1129,14 @@
         }).join("") + "</section>";
     }
 
-    var noteText = hasFill
-      ? "说明：本卷共 " + paper.total + " 道题，含填空题与选择题。填空题请在横线上写出答案；选择题请将正确选项的字母填写在题号后。建议限时完成，做完后对照答案订正。"
-      : "说明：本卷共 " + paper.total + " 道单项选择题，请将正确选项的字母填写在题号后。建议限时完成，做完后对照答案订正。";
+    var noteText;
+    if (hasFill && hasChoice) {
+      noteText = "说明：本卷共 " + paper.total + " 道题，含填空题与选择题。填空题请在横线上写出答案；选择题请将正确选项的字母填写在题号后。建议限时完成，做完后对照答案订正。";
+    } else if (hasFill) {
+      noteText = "说明：本卷共 " + paper.total + " 道填空题，请在每个横线上写出答案。建议限时完成，做完后对照答案订正。";
+    } else {
+      noteText = "说明：本卷共 " + paper.total + " 道单项选择题，请将正确选项的字母填写在题号后。建议限时完成，做完后对照答案订正。";
+    }
 
     return '<article class="paper">' +
       '<header class="paper-head"><div class="paper-brand">启明学堂 · QIMING ACADEMY</div>' +
@@ -1142,10 +1161,13 @@
     cfg.subjects = subjects;
     var availCount = combinedExportPool(cfg).length;
     var canGenerate = cfg.subjects.length > 0 && availCount >= cfg.count;
+    var basePool = combinedExportPool({ grade: cfg.grade, range: cfg.range, subjects: cfg.subjects, source: cfg.source, qtype: "all" });
+    var nChoice = 0, nFill = 0;
+    basePool.forEach(function (q) { if ((q.type || "choice") === "fill") nFill++; else nChoice++; });
 
     var html = '<div class="export-head"><span class="badge amber">📄 PDF 组卷</span>' +
       '<h1 class="page-title" style="margin-top:10px">练习题导出</h1>' +
-      '<p class="page-sub">按年级与学科随机抽题，自动排版为 A4 试卷；点击导出后在打印窗口选择“另存为 PDF”。</p></div>';
+      '<p class="page-sub">按年级、学科与题型随机抽题，自动排版为 A4 试卷；点击导出后在打印窗口选择“另存为 PDF”。</p></div>';
 
     html += '<section class="export-settings"><div class="exp-row"><span class="exp-label">年级</span>' +
       '<select id="expGrade" class="exp-select">' +
@@ -1166,6 +1188,12 @@
       "</div><span class=\"exp-hint\">" +
       (cfg.source === "bank" ? "只从教材题库抽取" : cfg.source === "gen" ? "按规则实时生成新题与新答案" : "题库与智能生成题混合抽取") +
       "</span></div>";
+
+    html += '<div class="exp-row"><span class="exp-label">题型</span><div class="seg">' +
+      TYPES.map(function (t) {
+        return '<button data-exp-qtype="' + t.id + '" class="' + (cfg.qtype === t.id ? "on" : "") + '">' + t.label + "</button>";
+      }).join("") + "</div>" +
+      '<span class="exp-hint">当前范围：选择题 ' + nChoice + " 道 · 填空题 " + nFill + " 道</span></div>";
 
     html += '<div class="exp-row"><span class="exp-label">学科</span><div class="chips">' +
       SUBJECT_ORDER.map(function (s) {
@@ -1237,6 +1265,14 @@
     view.querySelectorAll("[data-exp-source]").forEach(function (el) {
       el.addEventListener("click", function () {
         exportConfig.source = el.getAttribute("data-exp-source");
+        exportPaper = null;
+        renderExport();
+      });
+    });
+
+    view.querySelectorAll("[data-exp-qtype]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        exportConfig.qtype = el.getAttribute("data-exp-qtype");
         exportPaper = null;
         renderExport();
       });
