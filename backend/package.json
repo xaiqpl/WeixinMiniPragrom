@@ -1,0 +1,22 @@
+{
+  "name": "qiming-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "description": "启明学堂后端：账号注册登录与学习进度云端同步",
+  "scripts": {
+    "start": "node src/index.js",
+    "build": "bash build.sh"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "express": "^4.21.0",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.11.3"
+  }
+}

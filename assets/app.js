@@ -99,7 +99,74 @@
     data.perfects = data.perfects || 0;
     return data;
   }
-  function saveData() { if (currentUser) write(STORE_DATA + currentUser.id, userData); }
+  function saveData() {
+    if (currentUser) write(STORE_DATA + currentUser.id, userData);
+    scheduleCloudPush();
+  }
+
+  /* ---------------- 云同步（后端 API） ----------------
+   * 有后端且健康时走云端注册/登录与进度同步；
+   * 任何网络异常都自动回退到 localStorage，保证站点永不可用。 */
+  var STORE_TOKEN = "qiming.token";
+  var API_BASE = (window.__API_BASE__ || "").replace(/\/+$/, "");
+  var cloudReady = false;
+  var cloudToken = read(STORE_TOKEN, "");
+
+  function apiFetch(path, opts) {
+    opts = opts || {};
+    var headers = opts.headers || {};
+    headers["Content-Type"] = "application/json";
+    if (cloudToken) headers["Authorization"] = "Bearer " + cloudToken;
+    return fetch(API_BASE + path, Object.assign({}, opts, { headers: headers }))
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .catch(function () { return null; }); // 网络失败 → null
+  }
+  function cloudCheck() {
+    if (!API_BASE) { cloudReady = false; return Promise.resolve(false); }
+    return apiFetch("/api/health").then(function (r) {
+      cloudReady = !!(r && r.ok && r.ready);
+      return cloudReady;
+    });
+  }
+  function cloudRegister(name, email, password, grade) {
+    return apiFetch("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ name: name, email: email, password: password, grade: grade })
+    });
+  }
+  function cloudLogin(email, password) {
+    return apiFetch("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: email, password: password })
+    });
+  }
+  function cloudGetProgress() {
+    return apiFetch("/api/progress").then(function (r) { return (r && r.ok) ? r.data : null; });
+  }
+  function cloudPutProgress(data) {
+    return apiFetch("/api/progress", { method: "PUT", body: JSON.stringify({ data: data }) })
+      .then(function (r) { return !!(r && r.ok); });
+  }
+  var pushTimer = null;
+  function scheduleCloudPush() {
+    if (!cloudReady || !cloudToken || !currentUser) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(function () { cloudPutProgress(userData); }, 800);
+  }
+  function hydrateCloudProgress() {
+    if (!cloudReady || !cloudToken || !currentUser) return;
+    cloudGetProgress().then(function (data) {
+      if (!data || !currentUser) return;
+      userData = data;
+      userData.activity = userData.activity || {};
+      userData.units = userData.units || {};
+      userData.achievements = userData.achievements || [];
+      userData.perfects = userData.perfects || 0;
+      write(STORE_DATA + currentUser.id, userData);
+      updateChrome();
+      route();
+    });
+  }
 
   function courseOf(grade, subject) {
     var g = window.CURRICULUM[grade];
@@ -365,11 +432,41 @@
     updateChrome();
     if (!location.hash || location.hash === "#/" || location.hash === "#") location.hash = "#/home";
     route();
+    hydrateCloudProgress();
+  }
+  function setCloudSession(user, token) {
+    cloudToken = token || "";
+    if (cloudToken) write(STORE_TOKEN, cloudToken); else localStorage.removeItem(STORE_TOKEN);
+    setSession(user);
   }
   function logout() {
     localStorage.removeItem(STORE_SESSION);
+    localStorage.removeItem(STORE_TOKEN);
+    cloudToken = "";
     currentUser = null; userData = null; quiz = null; lastResult = null;
     showAuth();
+  }
+
+  /* 登录/注册：优先走云端；云端不可用或网络失败时自动回退本地 */
+  function tryLogin(email, password) {
+    if (cloudReady) {
+      return cloudLogin(email, password).then(function (r) {
+        if (r && r.ok) { setCloudSession(r.user, r.token); return ""; }
+        if (r === null) return login(email, password); // 网络失败 → 本地
+        return r.error || "登录失败，请稍后重试";
+      });
+    }
+    return Promise.resolve(login(email, password));
+  }
+  function tryRegister(name, email, password, grade) {
+    if (cloudReady) {
+      return cloudRegister(name, email, password, grade).then(function (r) {
+        if (r && r.ok) { setCloudSession(r.user, r.token); return ""; }
+        if (r === null) return register(name, email, password, grade);
+        return r.error || "注册失败，请稍后重试";
+      });
+    }
+    return Promise.resolve(register(name, email, password, grade));
   }
 
   function login(email, password) {
@@ -1511,17 +1608,25 @@
     document.getElementById("loginForm").addEventListener("submit", function (e) {
       e.preventDefault();
       var f = e.target;
-      var err = login(f.email.value, f.password.value);
-      document.getElementById("loginError").textContent = err;
-      if (!err) { f.reset(); }
+      var btn = f.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      tryLogin(f.email.value, f.password.value).then(function (err) {
+        document.getElementById("loginError").textContent = err;
+        if (btn) btn.disabled = false;
+        if (!err) f.reset();
+      });
     });
 
     document.getElementById("registerForm").addEventListener("submit", function (e) {
       e.preventDefault();
       var f = e.target;
-      var err = register(f.name.value, f.email.value, f.password.value, f.grade.value);
-      document.getElementById("registerError").textContent = err;
-      if (!err) { f.reset(); toast("🎉", "注册成功，欢迎加入", "已为你创建专属学习档案"); }
+      var btn = f.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      tryRegister(f.name.value, f.email.value, f.password.value, f.grade.value).then(function (err) {
+        document.getElementById("registerError").textContent = err;
+        if (btn) btn.disabled = false;
+        if (!err) { f.reset(); toast("🎉", "注册成功，欢迎加入", "已为你创建专属学习档案"); }
+      });
     });
 
     document.getElementById("demoBtn").addEventListener("click", function () {
@@ -1549,6 +1654,10 @@
       if (e.key === "Escape") closeModal();
     });
 
+    restoreSession();
+  }
+
+  function restoreLocalSession() {
     var session = localStorage.getItem(STORE_SESSION);
     if (session) {
       var users = getUsers();
@@ -1556,6 +1665,18 @@
       if (user) { setSession(user); return; }
     }
     showAuth();
+  }
+  function restoreSession() {
+    cloudCheck().then(function () {
+      if (cloudReady && cloudToken) {
+        apiFetch("/api/auth/me").then(function (r) {
+          if (r && r.ok && r.user) setCloudSession(r.user, cloudToken);
+          else { cloudToken = ""; localStorage.removeItem(STORE_TOKEN); restoreLocalSession(); }
+        }).catch(function () { restoreLocalSession(); });
+      } else {
+        restoreLocalSession();
+      }
+    });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
