@@ -74,6 +74,8 @@
   var lessonState = { unitId: null, step: 0 };
   var quiz = null;
   var lastResult = null;
+  var exportConfig = null;
+  var exportPaper = null;
 
   /* ---------------- 数据工具 ---------------- */
   function defaultData() {
@@ -315,6 +317,8 @@
   function setSession(user) {
     currentUser = user;
     userData = loadData(user.id);
+    exportConfig = null;
+    exportPaper = null;
     localStorage.setItem(STORE_SESSION, user.id);
     showApp();
     updateChrome();
@@ -430,6 +434,7 @@
       (recUnit ? '<div class="hero-reason">🧭 智能推荐：<b>' + esc(recUnit.reason) + "</b></div>" : "") +
       '<div class="hero-actions">' +
       (recUnit ? '<a class="btn btn-primary" href="#/lesson/' + recUnit.unitId + '">继续学习</a>' : '<a class="btn btn-primary" href="#/progress">查看学习报告</a>') +
+      '<a class="btn btn-soft" href="#/export">导出练习卷</a>' +
       '<button class="btn btn-ghost" data-action="open-grade">切换年级</button>' +
       "</div></div>" +
       '<div class="hero-ring"><div class="ring-wrap">' + ringSVG(gs.pct, 158, 11, "ringHome") +
@@ -869,6 +874,279 @@
     return '<div class="setting-row"><div><strong>' + label + "</strong></div><div>" + value + "</div></div>";
   }
 
+  /* ---------------- 试卷导出 ---------------- */
+  var RANGES = [{ id: "grade", label: "本年级" }, { id: "below", label: "本年级及以下" }, { id: "all", label: "全部年级" }];
+  var CN_NUM = ["一", "二", "三", "四", "五", "六"];
+  var COUNTS = [20, 30, 40, 50];
+
+  function rangeLabel(r) {
+    for (var i = 0; i < RANGES.length; i++) if (RANGES[i].id === r) return RANGES[i].label;
+    return "本年级";
+  }
+  function exportGrades(range, grade) {
+    var list = [], i;
+    if (range === "grade") return [grade];
+    if (range === "below") { for (i = 1; i <= grade; i++) list.push(i); return list; }
+    for (i = 1; i <= 9; i++) list.push(i);
+    return list;
+  }
+  function exportAvailableSubjects(grade, range) {
+    var found = [];
+    exportGrades(range, grade).forEach(function (g) {
+      gradeSubjects(g).forEach(function (s) { if (found.indexOf(s) === -1) found.push(s); });
+    });
+    return SUBJECT_ORDER.filter(function (s) { return found.indexOf(s) >= 0; });
+  }
+  function buildExportPool(grade, range, subjects) {
+    var pool = [];
+    exportGrades(range, grade).forEach(function (g) {
+      subjects.forEach(function (s) {
+        var course = courseOf(g, s);
+        if (!course) return;
+        course.units.forEach(function (u) {
+          u.questions.forEach(function (q) {
+            pool.push({ grade: g, subject: s, unitTitle: u.title, text: q.text, options: q.options, answer: q.answer, explain: q.explain });
+          });
+        });
+      });
+    });
+    return pool;
+  }
+  function defaultExportConfig() {
+    return {
+      grade: currentUser.grade,
+      range: "grade",
+      subjects: gradeSubjects(currentUser.grade).slice(),
+      count: 20,
+      withAnswers: true
+    };
+  }
+
+  function generateExportPaper() {
+    var cfg = exportConfig;
+    var pool = buildExportPool(cfg.grade, cfg.range, cfg.subjects);
+    if (pool.length < cfg.count) {
+      toast("⚠️", "题目数量不足", "请扩大出题范围或减少题量");
+      return;
+    }
+    var groups = {};
+    pool.forEach(function (q) { (groups[q.subject] = groups[q.subject] || []).push(q); });
+    var order = cfg.subjects.filter(function (s) { return groups[s] && groups[s].length; });
+    Object.keys(groups).forEach(function (s) { groups[s] = shuffled(groups[s]); });
+
+    var picked = [];
+    while (picked.length < cfg.count) {
+      var added = false;
+      for (var k = 0; k < order.length && picked.length < cfg.count; k++) {
+        var g = groups[order[k]];
+        if (g.length) { picked.push(g.shift()); added = true; }
+      }
+      if (!added) break;
+    }
+
+    var finalQs = picked.map(function (q) {
+      var idx = shuffled(q.options.map(function (_, i) { return i; }));
+      return {
+        grade: q.grade,
+        subject: q.subject,
+        unitTitle: q.unitTitle,
+        text: q.text,
+        options: idx.map(function (i) { return q.options[i]; }),
+        answer: idx.indexOf(q.answer),
+        explain: q.explain
+      };
+    });
+
+    var sections = [], n = 0;
+    order.forEach(function (s) {
+      var qs = finalQs.filter(function (q) { return q.subject === s; });
+      if (!qs.length) return;
+      qs.forEach(function (q) { n += 1; q.n = n; });
+      sections.push({ subject: s, questions: qs });
+    });
+
+    var now = new Date();
+    exportPaper = {
+      grade: cfg.grade,
+      total: n,
+      title: GRADE_NAMES[cfg.grade] + " 综合练习卷",
+      subtitle: "出题范围：" + rangeLabel(cfg.range) + " · 学科：" + order.map(function (s) { return SUBJECTS[s].name; }).join("、"),
+      dateText: now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日",
+      sections: sections
+    };
+    toast("📄", "试卷已生成", "共 " + n + " 道题，可导出 PDF");
+  }
+
+  function paperHTML(paper) {
+    var sectionsHTML = paper.sections.map(function (sec, si) {
+      var meta = SUBJECTS[sec.subject];
+      var qs = sec.questions.map(function (q) {
+        var opts = q.options.map(function (opt, i) {
+          return '<span class="q-opt"><b>' + LETTERS[i] + ".</b> " + esc(opt) + "</span>";
+        }).join("");
+        return '<div class="q-item"><div class="q-title"><span class="q-num">' + q.n + ".</span><span>" + esc(q.text) + "</span></div>" +
+          '<div class="q-options">' + opts + "</div></div>";
+      }).join("");
+      return '<section class="paper-section"><h2>' + (CN_NUM[si] || (si + 1)) + "、" + meta.name + "（共 " + sec.questions.length + " 题）</h2>" + qs + "</section>";
+    }).join("");
+
+    var answersHTML = "";
+    if (exportConfig.withAnswers) {
+      answersHTML = '<section class="paper-answers"><div class="paper-answers-head"><h2>参考答案与解析</h2><p>' + esc(paper.title) + " · 共 " + paper.total + " 题</p></div>" +
+        paper.sections.map(function (sec) {
+          var rows = sec.questions.map(function (q) {
+            return '<div class="answer-block"><span class="a-num">' + q.n + '.</span><span class="a-key">' + LETTERS[q.answer] + '</span><span class="a-exp">' + esc(q.explain) + "</span></div>";
+          }).join("");
+          return '<div class="paper-answer-group"><h3>' + SUBJECTS[sec.subject].name + "</h3>" + rows + "</div>";
+        }).join("") + "</section>";
+    }
+
+    return '<article class="paper">' +
+      '<header class="paper-head"><div class="paper-brand">启明学堂 · QIMING ACADEMY</div>' +
+      '<h1 class="paper-title">' + esc(paper.title) + "</h1>" +
+      '<div class="paper-meta">' + esc(paper.subtitle) + " · 共 " + paper.total + " 题</div></header>" +
+      '<div class="paper-info"><span>姓名：</span><span>班级：</span><span>日期：</span><span>得分：</span></div>' +
+      '<p class="paper-note">说明：本卷共 ' + paper.total + " 道单项选择题，请将正确选项的字母填写在题号后。建议限时完成，做完后对照答案订正。</p>" +
+      sectionsHTML +
+      '<div class="paper-foot">启明学堂 · 让每一次学习都看得见成长</div>' +
+      answersHTML +
+      "</article>";
+  }
+
+  function renderExport() {
+    if (!exportConfig) exportConfig = defaultExportConfig();
+    var cfg = exportConfig;
+    var available = exportAvailableSubjects(cfg.grade, cfg.range);
+    var subjects = cfg.subjects.filter(function (s) { return available.indexOf(s) >= 0; });
+    if (!subjects.length) { subjects = gradeSubjects(cfg.grade).filter(function (s) { return available.indexOf(s) >= 0; }); }
+    cfg.subjects = subjects;
+    var availCount = buildExportPool(cfg.grade, cfg.range, cfg.subjects).length;
+    var canGenerate = cfg.subjects.length > 0 && availCount >= cfg.count;
+
+    var html = '<div class="export-head"><span class="badge amber">📄 PDF 组卷</span>' +
+      '<h1 class="page-title" style="margin-top:10px">练习题导出</h1>' +
+      '<p class="page-sub">按年级与学科随机抽题，自动排版为 A4 试卷；点击导出后在打印窗口选择“另存为 PDF”。</p></div>';
+
+    html += '<section class="export-settings"><div class="exp-row"><span class="exp-label">年级</span>' +
+      '<select id="expGrade" class="exp-select">' +
+      Object.keys(GRADE_NAMES).map(function (g) {
+        return '<option value="' + g + '"' + (Number(g) === cfg.grade ? " selected" : "") + ">" + GRADE_NAMES[g] + "</option>";
+      }).join("") + "</select>" +
+      '<span class="exp-hint">账号年级：' + GRADE_NAMES[currentUser.grade] + "</span></div>";
+
+    html += '<div class="exp-row"><span class="exp-label">出题范围</span><div class="seg">' +
+      RANGES.map(function (r) {
+        return '<button data-exp-range="' + r.id + '" class="' + (cfg.range === r.id ? "on" : "") + '">' + r.label + "</button>";
+      }).join("") + "</div></div>";
+
+    html += '<div class="exp-row"><span class="exp-label">学科</span><div class="chips">' +
+      SUBJECT_ORDER.map(function (s) {
+        var on = cfg.subjects.indexOf(s) >= 0;
+        var usable = available.indexOf(s) >= 0;
+        return '<button class="chip' + (on ? " on" : "") + '" data-exp-subject="' + s + '"' + (usable ? "" : " disabled") + ">" +
+          SUBJECTS[s].emoji + " " + SUBJECTS[s].name + "</button>";
+      }).join("") + "</div></div>";
+
+    html += '<div class="exp-row"><span class="exp-label">题量</span><div class="seg">' +
+      COUNTS.map(function (c) {
+        return '<button data-exp-count="' + c + '" class="' + (cfg.count === c ? "on" : "") + '"' + (availCount < c ? " disabled" : "") + ">" + c + " 题</button>";
+      }).join("") + "</div>" +
+      '<span class="exp-hint">当前选择可抽取 <b style="color:#c4b8ff">' + availCount + "</b> 道题" + (availCount < 50 ? "，可扩大出题范围" : "") + "</span></div>";
+
+    html += '<div class="exp-row"><span class="exp-label">答案解析</span><div class="seg">' +
+      '<button data-exp-answers="1" class="' + (cfg.withAnswers ? "on" : "") + '">附答案解析</button>' +
+      '<button data-exp-answers="0" class="' + (!cfg.withAnswers ? "on" : "") + '">仅试卷</button></div></div>';
+
+    html += '<div class="exp-actions"><button class="btn btn-primary" data-exp-action="generate"' + (canGenerate ? "" : " disabled") + ">生成试卷</button>" +
+      '<span class="exp-hint">' + (canGenerate ? "生成后可预览、换题并导出" : "当前题量超出可选题目，请扩大范围或减少题量") + "</span></div>";
+    html += "</section>";
+
+    if (exportPaper) {
+      html += '<div class="export-toolbar"><span class="badge green">✓ 已生成 ' + exportPaper.total + " 道题</span>" +
+        '<span class="exp-hint">导出时在打印窗口选择“另存为 PDF”</span><span class="grow"></span>' +
+        '<button class="btn btn-ghost btn-sm" data-exp-action="regen">换一组</button>' +
+        '<button class="btn btn-primary btn-sm" data-exp-action="print">导出 PDF</button></div>';
+      html += '<div id="paperArea" class="paper-area">' + paperHTML(exportPaper) + "</div>";
+    }
+
+    document.getElementById("view").innerHTML = html;
+    bindView();
+  }
+
+  function printExportPaper() {
+    if (!exportPaper) return;
+    var previous = document.title;
+    document.title = exportPaper.title + " " + exportPaper.dateText;
+    try { window.print(); } catch (e) {}
+    setTimeout(function () { document.title = previous; }, 800);
+  }
+
+  function bindExportControls(view) {
+    var gradeSel = document.getElementById("expGrade");
+    if (gradeSel) {
+      gradeSel.addEventListener("change", function () {
+        exportConfig.grade = Number(gradeSel.value);
+        var available = exportAvailableSubjects(exportConfig.grade, exportConfig.range);
+        exportConfig.subjects = gradeSubjects(exportConfig.grade).filter(function (s) { return available.indexOf(s) >= 0; });
+        exportPaper = null;
+        renderExport();
+      });
+    }
+
+    view.querySelectorAll("[data-exp-range]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        exportConfig.range = el.getAttribute("data-exp-range");
+        var available = exportAvailableSubjects(exportConfig.grade, exportConfig.range);
+        exportConfig.subjects = exportConfig.subjects.filter(function (s) { return available.indexOf(s) >= 0; });
+        if (!exportConfig.subjects.length) {
+          exportConfig.subjects = gradeSubjects(exportConfig.grade).filter(function (s) { return available.indexOf(s) >= 0; });
+        }
+        exportPaper = null;
+        renderExport();
+      });
+    });
+
+    view.querySelectorAll("[data-exp-subject]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var s = el.getAttribute("data-exp-subject");
+        var idx = exportConfig.subjects.indexOf(s);
+        if (idx >= 0) {
+          if (exportConfig.subjects.length === 1) { toast("提示", "至少保留一个学科", "试卷需要包含题目"); return; }
+          exportConfig.subjects.splice(idx, 1);
+        } else {
+          exportConfig.subjects.push(s);
+          exportConfig.subjects = SUBJECT_ORDER.filter(function (x) { return exportConfig.subjects.indexOf(x) >= 0; });
+        }
+        exportPaper = null;
+        renderExport();
+      });
+    });
+
+    view.querySelectorAll("[data-exp-count]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        if (el.disabled) return;
+        exportConfig.count = Number(el.getAttribute("data-exp-count"));
+        exportPaper = null;
+        renderExport();
+      });
+    });
+
+    view.querySelectorAll("[data-exp-answers]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        exportConfig.withAnswers = el.getAttribute("data-exp-answers") === "1";
+        renderExport();
+      });
+    });
+
+    view.querySelectorAll("[data-exp-action]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var action = el.getAttribute("data-exp-action");
+        if (action === "generate" || action === "regen") { generateExportPaper(); renderExport(); }
+        else if (action === "print") printExportPaper();
+      });
+    });
+  }
+
   /* ---------------- 路由 ---------------- */
   function route() {
     if (!currentUser) { showAuth(); return; }
@@ -886,6 +1164,7 @@
       case "lesson": renderLesson(parts[1]); break;
       case "quiz": renderQuiz(parts[1]); break;
       case "result": renderResult(); break;
+      case "export": renderExport(); break;
       case "progress": renderProgress(); break;
       case "profile": renderProfile(); break;
       default: renderHome();
@@ -944,6 +1223,8 @@
         else if (action === "reset") openResetModal();
       });
     });
+
+    bindExportControls(view);
   }
 
   /* ---------------- 弹窗 ---------------- */

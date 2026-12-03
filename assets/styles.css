@@ -617,6 +617,109 @@ ul{margin:0;padding:0;list-style:none}
 @keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 
 /* =========================================================
+   试卷导出
+   ========================================================= */
+.export-settings{padding:8px 24px 22px;border-radius:22px;background:var(--panel);border:1px solid var(--line);margin-bottom:6px}
+.exp-row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.exp-row:last-of-type{border-bottom:0}
+.exp-label{width:76px;flex:0 0 auto;font-size:12.5px;color:var(--muted);font-weight:600}
+.exp-hint{font-size:11.5px;color:var(--muted-2)}
+.exp-hint b{font-weight:700}
+.exp-select{
+  padding:9px 38px 9px 14px;border-radius:11px;font-size:12.5px;font-weight:600;color:var(--text);
+  background:rgba(255,255,255,.05);border:1px solid var(--line);outline:none;appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,#95a1c2 50%),linear-gradient(135deg,#95a1c2 50%,transparent 50%);
+  background-position:calc(100% - 19px) 50%,calc(100% - 13px) 50%;
+  background-size:6px 6px,6px 6px;background-repeat:no-repeat;
+}
+.exp-select:focus{border-color:rgba(124,92,255,.6)}
+.exp-select option{background:#121936;color:var(--text)}
+.seg{display:inline-flex;gap:5px;padding:4px;border-radius:12px;background:rgba(255,255,255,.045);border:1px solid var(--line);flex-wrap:wrap}
+.seg button{padding:8px 14px;border-radius:9px;font-size:12.5px;font-weight:600;color:var(--muted);transition:.22s}
+.seg button:hover:not(:disabled){color:#fff;background:rgba(255,255,255,.06)}
+.seg button.on{background:linear-gradient(135deg,#7c5cff,#5f7bff);color:#fff;box-shadow:0 8px 18px rgba(124,92,255,.3)}
+.seg button:disabled{opacity:.32;cursor:not-allowed}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{padding:8px 14px;border-radius:999px;font-size:12.5px;font-weight:600;color:var(--muted);background:rgba(255,255,255,.045);border:1px solid var(--line);transition:.22s}
+.chip:hover:not(:disabled){color:#fff;border-color:var(--line-strong)}
+.chip.on{border-color:rgba(124,92,255,.5);background:rgba(124,92,255,.16);color:#d6ccff}
+.chip:disabled{opacity:.28;cursor:not-allowed}
+.exp-actions{display:flex;align-items:center;gap:14px;margin-top:18px;flex-wrap:wrap}
+.export-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0 14px;padding:12px 16px;border-radius:14px;background:rgba(255,255,255,.045);border:1px solid var(--line)}
+.export-toolbar .grow{margin-left:auto}
+.paper-area{overflow-x:auto;padding-bottom:20px}
+
+/* 白纸试卷 */
+.paper{
+  background:#fff;color:#1b2437;
+  width:100%;max-width:860px;margin:0 auto;padding:46px 48px 38px;
+  border-radius:8px;box-shadow:0 24px 60px rgba(0,0,0,.42);
+  font-family:"Songti SC","STSong","SimSun","Noto Serif SC",serif;
+  line-height:1.75;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact;
+}
+.paper-head{text-align:center;border-bottom:2px solid #1b2437;padding-bottom:14px;margin-bottom:16px}
+.paper-brand{font-family:var(--font);font-size:10.5px;letter-spacing:.32em;color:#7b849b}
+.paper-title{font-size:24px;font-weight:800;letter-spacing:.06em;margin:7px 0 5px;color:#111a2e}
+.paper-meta{font-family:var(--font);font-size:11.5px;color:#5b667e}
+.paper-info{display:flex;gap:22px;flex-wrap:wrap;font-family:var(--font);font-size:12.5px;margin:16px 0 4px;color:#33405c}
+.paper-info span{flex:1 1 120px;border-bottom:1px solid #aab3c5;padding:0 4px 3px 2px;min-width:110px}
+.paper-note{font-family:var(--font);font-size:11px;color:#6b7690;margin:12px 0 18px;line-height:1.7}
+.paper-section{margin-top:20px}
+.paper-section h2{
+  font-family:var(--font);font-size:14.5px;font-weight:800;color:#1b2437;
+  border-left:4px solid #4f6ef7;padding-left:9px;margin:0 0 12px;
+  break-after:avoid;page-break-after:avoid;
+}
+.q-item{margin-bottom:13px;break-inside:avoid;page-break-inside:avoid}
+.q-title{display:flex;gap:5px;font-size:13.5px;line-height:1.7}
+.q-num{font-weight:700;min-width:24px;flex:0 0 auto}
+.q-options{display:grid;grid-template-columns:1fr 1fr;gap:2px 18px;margin:4px 0 0 24px;font-size:12.8px;color:#2c3550}
+.q-opt{line-height:1.75}
+.q-opt b{font-weight:700;color:#111a2e}
+.paper-foot{margin-top:30px;padding-top:10px;border-top:1px solid #e3e8f1;text-align:center;font-family:var(--font);font-size:10px;color:#98a1b5;letter-spacing:.08em}
+.paper-answers{margin-top:30px;break-before:page;page-break-before:always}
+.paper-answers-head{border-bottom:2px solid #1b2437;padding-bottom:10px;margin-bottom:14px}
+.paper-answers-head h2{font-family:var(--font);font-size:17px;font-weight:800;color:#111a2e;letter-spacing:.04em}
+.paper-answers-head p{font-family:var(--font);font-size:11px;color:#7b849b;margin-top:2px}
+.paper-answer-group{margin-top:14px}
+.paper-answer-group h3{font-family:var(--font);font-size:12.5px;font-weight:700;color:#33405c;margin:0 0 4px}
+.answer-block{
+  display:flex;gap:10px;align-items:flex-start;font-size:12.4px;line-height:1.7;
+  padding:4px 0;border-bottom:1px dashed #dde3ee;
+  break-inside:avoid;page-break-inside:avoid;
+}
+.a-num{min-width:26px;font-weight:700;flex:0 0 auto;color:#33405c}
+.a-key{min-width:20px;font-weight:800;color:#2f52e0;flex:0 0 auto}
+.a-exp{color:#4a556e}
+
+@media (max-width:620px){
+  .export-settings{padding:6px 16px 18px}
+  .exp-label{width:100%;margin-bottom:-6px}
+  .paper{padding:26px 20px}
+  .q-options{grid-template-columns:1fr}
+  .export-toolbar .grow{display:none}
+}
+
+/* ---------- 打印 / 导出 PDF ---------- */
+@media print{
+  @page{size:A4;margin:15mm 13mm}
+  html,body{background:#fff !important}
+  .aurora,.topbar,.mobile-nav,.toasts,.confetti-layer,#modalRoot,
+  .export-head,.export-settings,.export-toolbar{display:none !important}
+  .app{padding:0 !important;min-height:0}
+  .view{max-width:none;margin:0;padding:0 !important}
+  .paper-area{overflow:visible;padding:0;margin:0}
+  .paper{
+    max-width:none;width:auto;margin:0;padding:0;border-radius:0;
+    box-shadow:none;background:#fff;color:#000;
+  }
+  .paper-section h2,.paper-answers-head h2{color:#000}
+  .q-options{grid-template-columns:1fr 1fr}
+  .paper-answers{break-before:page;page-break-before:always;margin-top:0}
+}
+
+/* =========================================================
    响应式
    ========================================================= */
 @media (max-width:1080px){
