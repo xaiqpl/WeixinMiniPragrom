@@ -897,7 +897,7 @@
     });
     return SUBJECT_ORDER.filter(function (s) { return found.indexOf(s) >= 0; });
   }
-  function buildExportPool(grade, range, subjects) {
+  function buildBankPool(grade, range, subjects) {
     var pool = [];
     exportGrades(range, grade).forEach(function (g) {
       subjects.forEach(function (s) {
@@ -912,21 +912,52 @@
     });
     return pool;
   }
+  function buildGeneratedPool(grade, range, subjects) {
+    var pool = [];
+    if (!window.GENERATOR) return pool;
+    var grades = exportGrades(range, grade);
+    var perGrade = Math.max(12, Math.ceil(120 / grades.length));
+    grades.forEach(function (g) {
+      subjects.forEach(function (s) {
+        if (!courseOf(g, s)) return;
+        window.GENERATOR.generate(g, s, perGrade).forEach(function (q) {
+          pool.push({ grade: g, subject: s, unitTitle: "智能生成", text: q.text, options: q.options, answer: q.answer, explain: q.explain });
+        });
+      });
+    });
+    return pool;
+  }
+  function dedupePool(list) {
+    var seen = {}, out = [];
+    list.forEach(function (q) {
+      var key = q.subject + "|" + q.text;
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push(q);
+    });
+    return out;
+  }
+  function combinedExportPool(cfg) {
+    var bank = cfg.source === "gen" ? [] : buildBankPool(cfg.grade, cfg.range, cfg.subjects);
+    var gen = cfg.source === "bank" ? [] : buildGeneratedPool(cfg.grade, cfg.range, cfg.subjects);
+    return dedupePool(bank.concat(gen));
+  }
   function defaultExportConfig() {
     return {
       grade: currentUser.grade,
       range: "grade",
       subjects: gradeSubjects(currentUser.grade).slice(),
       count: 20,
+      source: "mix",
       withAnswers: true
     };
   }
 
   function generateExportPaper() {
     var cfg = exportConfig;
-    var pool = buildExportPool(cfg.grade, cfg.range, cfg.subjects);
+    var pool = combinedExportPool(cfg);
     if (pool.length < cfg.count) {
-      toast("⚠️", "题目数量不足", "请扩大出题范围或减少题量");
+      toast("⚠️", "题目数量不足", "请扩大出题范围、增加学科或减少题量");
       return;
     }
     var groups = {};
@@ -1015,12 +1046,13 @@
 
   function renderExport() {
     if (!exportConfig) exportConfig = defaultExportConfig();
+    if (!exportConfig.source) exportConfig.source = "mix";
     var cfg = exportConfig;
     var available = exportAvailableSubjects(cfg.grade, cfg.range);
     var subjects = cfg.subjects.filter(function (s) { return available.indexOf(s) >= 0; });
     if (!subjects.length) { subjects = gradeSubjects(cfg.grade).filter(function (s) { return available.indexOf(s) >= 0; }); }
     cfg.subjects = subjects;
-    var availCount = buildExportPool(cfg.grade, cfg.range, cfg.subjects).length;
+    var availCount = combinedExportPool(cfg).length;
     var canGenerate = cfg.subjects.length > 0 && availCount >= cfg.count;
 
     var html = '<div class="export-head"><span class="badge amber">📄 PDF 组卷</span>' +
@@ -1038,6 +1070,14 @@
       RANGES.map(function (r) {
         return '<button data-exp-range="' + r.id + '" class="' + (cfg.range === r.id ? "on" : "") + '">' + r.label + "</button>";
       }).join("") + "</div></div>";
+
+    html += '<div class="exp-row"><span class="exp-label">题目来源</span><div class="seg">' +
+      '<button data-exp-source="bank" class="' + (cfg.source === "bank" ? "on" : "") + '">题库精选</button>' +
+      '<button data-exp-source="gen" class="' + (cfg.source === "gen" ? "on" : "") + '">智能生成</button>' +
+      '<button data-exp-source="mix" class="' + (cfg.source === "mix" ? "on" : "") + '">混合出题</button>' +
+      "</div><span class=\"exp-hint\">" +
+      (cfg.source === "bank" ? "只从教材题库抽取" : cfg.source === "gen" ? "按规则实时生成新题与新答案" : "题库与智能生成题混合抽取") +
+      "</span></div>";
 
     html += '<div class="exp-row"><span class="exp-label">学科</span><div class="chips">' +
       SUBJECT_ORDER.map(function (s) {
@@ -1101,6 +1141,14 @@
         if (!exportConfig.subjects.length) {
           exportConfig.subjects = gradeSubjects(exportConfig.grade).filter(function (s) { return available.indexOf(s) >= 0; });
         }
+        exportPaper = null;
+        renderExport();
+      });
+    });
+
+    view.querySelectorAll("[data-exp-source]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        exportConfig.source = el.getAttribute("data-exp-source");
         exportPaper = null;
         renderExport();
       });
