@@ -132,8 +132,10 @@
                                 <TextBlock Text="系统运行正常" FontSize="11.5"
                                            Foreground="{StaticResource TextPrimary}" Margin="8,0,0,0"/>
                             </StackPanel>
-                            <TextBlock Text="数据源 · 模拟仿真" FontSize="10"
-                                       Foreground="{StaticResource TextMuted}" Margin="0,9,0,0"/>
+                            <TextBlock Text="{Binding DataSourceStatus}" FontSize="10"
+                                       Foreground="{StaticResource TextMuted}" Margin="0,9,0,0"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding DataSourceDetail}"/>
                             <TextBlock Text="数据刷新 3s · v1.0.0" FontSize="10"
                                        Foreground="{StaticResource TextMuted}" Margin="0,3,0,0"/>
                         </StackPanel>
@@ -176,7 +178,7 @@
                                             <DropShadowEffect Color="#24E0A4" BlurRadius="8" ShadowDepth="0" Opacity="0.9"/>
                                         </Ellipse.Effect>
                                     </Ellipse>
-                                    <TextBlock Text="数据链路正常" FontSize="11"
+                                    <TextBlock Text="{Binding LinkStatusText}" FontSize="11"
                                                Foreground="{StaticResource AccentGreen}" Margin="7,0,0,0"/>
                                 </StackPanel>
                             </Border>

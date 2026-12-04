@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using EnergyVision.Compat;
@@ -25,12 +27,24 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private readonly EnergyInsightService _insight;
     private readonly DispatcherTimer _timer;
     private readonly DateTime _today = DateTime.Today;
-    private readonly double[][] _todayPower;
-    private readonly double[][] _yesterdayPower;
-    private readonly double[][] _todayCumulative;
-    private readonly double[][] _yesterdayCumulative;
+    private double[][] _todayPower;
+    private double[][] _yesterdayPower;
+    private double[][] _todayCumulative;
+    private double[][] _yesterdayCumulative;
+    private double[] _latestPower = new double[5];
     private readonly Random _jitter = new();
     private int _ticks;
+
+    private readonly MySqlEnergyDataSource? _database;
+    private bool _databaseActive;
+    private bool _databaseLoading;
+    private bool _latestLoading;
+    private DateTime _lastDatabaseAttempt = DateTime.MinValue;
+    private DateTime _lastDatabaseLoad = DateTime.MinValue;
+    private DateTime _lastLatestLoad = DateTime.MinValue;
+    private string _dataSourceStatus = "模拟数据";
+    private string _dataSourceDetail = "未配置 energy_db 连接";
+    private string _linkStatusText = "模拟数据源";
 
     private string _clockText = "--:--:--";
     private string _dateText = string.Empty;
@@ -75,6 +89,16 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             _yesterdayPower[i] = _data.BuildProfile(_today.AddDays(-1), i);
             _todayCumulative[i] = EnergyDataService.BuildCumulative(_todayPower[i], _data.Metrics[i]);
             _yesterdayCumulative[i] = EnergyDataService.BuildCumulative(_yesterdayPower[i], _data.Metrics[i]);
+            _latestPower[i] = _todayPower[i][0];
+        }
+
+        _database = MySqlEnergyDataSource.CreateFromConfiguration();
+        if (_database != null)
+        {
+            _dataSourceStatus = "MySQL 连接中…";
+            _dataSourceDetail = "正在读取 energy_db";
+            _linkStatusText = "连接数据库中";
+            QueueDatabaseLoad();
         }
 
         HourLabels = BuildHourLabels();
@@ -107,6 +131,24 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     {
         get => _lastUpdateText;
         private set => Set(ref _lastUpdateText, value);
+    }
+
+    public string DataSourceStatus
+    {
+        get => _dataSourceStatus;
+        private set => Set(ref _dataSourceStatus, value);
+    }
+
+    public string DataSourceDetail
+    {
+        get => _dataSourceDetail;
+        private set => Set(ref _dataSourceDetail, value);
+    }
+
+    public string LinkStatusText
+    {
+        get => _linkStatusText;
+        private set => Set(ref _linkStatusText, value);
     }
 
     public double LoadRate
@@ -245,9 +287,143 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     {
         ClockText = DateTime.Now.ToString("HH:mm:ss");
 
+        if (_database != null)
+        {
+            var now = DateTime.Now;
+            if (!_databaseActive)
+            {
+                if ((now - _lastDatabaseAttempt).TotalSeconds >= 30)
+                {
+                    QueueDatabaseLoad();
+                }
+            }
+            else if ((now - _lastDatabaseLoad).TotalSeconds >= 60)
+            {
+                QueueDatabaseLoad();
+            }
+            else if (!_latestLoading && (now - _lastLatestLoad).TotalSeconds >= 5)
+            {
+                QueueLatestLoad();
+            }
+        }
+
         if (++_ticks % 3 == 0)
         {
             Refresh();
+        }
+    }
+
+    private void QueueDatabaseLoad()
+    {
+        if (_database == null || _databaseLoading)
+        {
+            return;
+        }
+
+        _databaseLoading = true;
+        _lastDatabaseAttempt = DateTime.Now;
+        var day = _today;
+        var now = DateTime.Now;
+        var source = _database;
+        var definitions = _data.Metrics;
+
+        Task.Run(() =>
+        {
+            try
+            {
+                return new DatabaseLoadResult { Data = source.Load(day, now, definitions) };
+            }
+            catch (Exception ex)
+            {
+                return new DatabaseLoadResult { Error = ex.Message };
+            }
+        }).ContinueWith(task =>
+        {
+            var result = task.Result;
+            RunOnUi(() =>
+            {
+                _databaseLoading = false;
+                if (result.Data != null)
+                {
+                    ApplyDataSet(result.Data);
+                    return;
+                }
+
+                _databaseActive = false;
+                DataSourceStatus = "模拟数据";
+                DataSourceDetail = "MySQL 读取失败：" + (result.Error ?? "未知错误");
+                LinkStatusText = "模拟数据源";
+            });
+        }, TaskScheduler.Default);
+    }
+
+    private void QueueLatestLoad()
+    {
+        if (_database == null || _latestLoading)
+        {
+            return;
+        }
+
+        _latestLoading = true;
+        _lastLatestLoad = DateTime.Now;
+        var source = _database;
+        var definitions = _data.Metrics;
+
+        Task.Run(() =>
+        {
+            try
+            {
+                return new LatestLoadResult { Values = source.LoadLatestPower(definitions) };
+            }
+            catch (Exception ex)
+            {
+                return new LatestLoadResult { Error = ex.Message };
+            }
+        }).ContinueWith(task =>
+        {
+            var result = task.Result;
+            RunOnUi(() =>
+            {
+                _latestLoading = false;
+                if (result.Values != null)
+                {
+                    _latestPower = result.Values;
+                }
+            });
+        }, TaskScheduler.Default);
+    }
+
+    private void ApplyDataSet(EnergyDataSet data)
+    {
+        if (data.TodayPower.Length < _data.Metrics.Count)
+        {
+            return;
+        }
+
+        _todayPower = data.TodayPower;
+        _yesterdayPower = data.YesterdayPower;
+        _todayCumulative = data.TodayCumulative;
+        _yesterdayCumulative = data.YesterdayCumulative;
+        _latestPower = data.LatestPower;
+        _databaseActive = true;
+        _lastDatabaseLoad = DateTime.Now;
+
+        DataSourceStatus = "MySQL · energy_db";
+        DataSourceDetail = data.Status;
+        LinkStatusText = "MySQL 实时数据";
+        Refresh();
+    }
+
+    private static void RunOnUi(Action action)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.CheckAccess())
+        {
+            action();
+        }
+        else
+        {
+            dispatcher.BeginInvoke(new Action(action));
         }
     }
 
@@ -269,11 +445,26 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         for (int i = 0; i < _data.Metrics.Count; i++)
         {
             var def = _data.Metrics[i];
-            double live = Lerp(
-                _todayPower[i][sample],
-                _todayPower[i][Math.Min(sample + 1, EnergyDataService.SamplesPerDay - 1)],
-                fraction);
-            live *= 1 + (_jitter.NextDouble() - 0.5) * 0.02;
+            double live;
+            if (_databaseActive)
+            {
+                live = _latestPower[i];
+                if (live <= 1e-9)
+                {
+                    live = Lerp(
+                        _todayPower[i][sample],
+                        _todayPower[i][Math.Min(sample + 1, EnergyDataService.SamplesPerDay - 1)],
+                        fraction);
+                }
+            }
+            else
+            {
+                live = Lerp(
+                    _todayPower[i][sample],
+                    _todayPower[i][Math.Min(sample + 1, EnergyDataService.SamplesPerDay - 1)],
+                    fraction);
+                live *= 1 + (_jitter.NextDouble() - 0.5) * 0.02;
+            }
 
             double cumulative = _todayCumulative[i][sample];
             double yesterdayCumulative = _yesterdayCumulative[i][sample];
@@ -791,6 +982,18 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     private static string SignedPercent(double value) =>
         (value >= 0 ? "+" : string.Empty) + value.ToString("F1", Zh) + "%";
+
+    private sealed class DatabaseLoadResult
+    {
+        public EnergyDataSet? Data { get; set; }
+        public string? Error { get; set; }
+    }
+
+    private sealed class LatestLoadResult
+    {
+        public double[]? Values { get; set; }
+        public string? Error { get; set; }
+    }
 
     public void Dispose()
     {
