@@ -1,0 +1,116 @@
+<UserControl x:Class="EnergyVision.Views.TotalDataView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:EnergyVision.Controls"
+             Background="Transparent">
+
+    <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+
+            <ItemsControl ItemsSource="{Binding TotalKpiCards}"
+                          ItemTemplate="{StaticResource KpiCardTemplate}"
+                          Height="124">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="4"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+
+            <Grid Height="350" Margin="0,14,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.75*"/>
+                    <ColumnDefinition Width="1*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Style="{StaticResource Card}" Margin="0,0,14,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <StackPanel>
+                                <TextBlock Text="累计能耗趋势" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="电力累计电量 · 今日 vs 昨日全天" Style="{StaticResource Muted}"
+                                           Margin="0,3,0,0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Rectangle Width="16" Height="3" RadiusX="1.5" RadiusY="1.5"
+                                           Fill="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
+                                <TextBlock Text="今日累计" Style="{StaticResource Muted}" Margin="6,0,16,0"/>
+                                <Rectangle Width="16" Height="2" Fill="#6B7FA3" VerticalAlignment="Center"/>
+                                <TextBlock Text="昨日全天" Style="{StaticResource Muted}" Margin="6,0,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                        <controls:LineChartControl Grid.Row="1"
+                                                   Series="{Binding CumulativeSeries}"
+                                                   Labels="{Binding HourLabels}"
+                                                   YAxisUnit="kWh"
+                                                   ValueFormat="N0"
+                                                   StartTime="{Binding PowerChartStart}"
+                                                   IntervalMinutes="5"
+                                                   Margin="0,10,0,0"/>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Column="1" Style="{StaticResource Card}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <TextBlock Text="分项累计能耗" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Text="TOTAL" HorizontalAlignment="Right"
+                                       Style="{StaticResource Muted}" FontFamily="Bahnschrift, Segoe UI"/>
+                        </Grid>
+                        <controls:RankBarsControl Grid.Row="1" Items="{Binding RankBars}"
+                                                  Margin="0,12,0,8"/>
+                        <TextBlock Grid.Row="2" Text="柱长按各分项自身累计量归一显示"
+                                   Style="{StaticResource Muted}" HorizontalAlignment="Right"/>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                <StackPanel>
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock Text="分项累计数据明细" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Text="今日累计 / 昨日同期 / 成本占比" Style="{StaticResource Muted}"
+                                       Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding LastUpdateText}" HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" Style="{StaticResource Muted}"/>
+                    </Grid>
+
+                    <Grid Height="30" Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*"/>
+                            <ColumnDefinition Width="1.05*"/>
+                            <ColumnDefinition Width="1.15*"/>
+                            <ColumnDefinition Width="1.15*"/>
+                            <ColumnDefinition Width="0.8*"/>
+                            <ColumnDefinition Width="0.85*"/>
+                            <ColumnDefinition Width="0.95*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="分项" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="实时值" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="今日累计" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="3" Text="昨日同期" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="4" Text="同比" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="5" Text="成本占比" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="6" Text="今日成本" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <Border Height="1" Background="#15304E"/>
+                    <ItemsControl ItemsSource="{Binding MetricRows}"
+                                  ItemTemplate="{StaticResource MetricRowTemplate}"/>
+                </StackPanel>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

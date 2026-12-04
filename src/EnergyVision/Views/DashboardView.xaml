@@ -1,0 +1,185 @@
+<UserControl x:Class="EnergyVision.Views.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:EnergyVision.Controls"
+             Background="Transparent">
+
+    <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+
+            <!-- KPI -->
+            <ItemsControl ItemsSource="{Binding KpiCards}"
+                          ItemTemplate="{StaticResource KpiCardTemplate}"
+                          Height="124">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="5"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+
+            <!-- 主趋势 + 负荷 / 成本 -->
+            <Grid Height="380" Margin="0,14,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2.05*"/>
+                    <ColumnDefinition Width="1*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Style="{StaticResource Card}" Margin="0,0,14,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid>
+                            <StackPanel>
+                                <TextBlock Text="实时能耗趋势" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="电力负荷 · 今日 vs 昨日同时刻" Style="{StaticResource Muted}"
+                                           Margin="0,3,0,0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Rectangle Width="16" Height="3" RadiusX="1.5" RadiusY="1.5"
+                                           Fill="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
+                                <TextBlock Text="今日" Style="{StaticResource Muted}" Margin="6,0,16,0"/>
+                                <Rectangle Width="16" Height="2" Fill="#6B7FA3" VerticalAlignment="Center"/>
+                                <TextBlock Text="昨日" Style="{StaticResource Muted}" Margin="6,0,0,0"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <controls:LineChartControl Grid.Row="1"
+                                                   Series="{Binding PowerTrendSeries}"
+                                                   Labels="{Binding HourLabels}"
+                                                   YAxisUnit="kW"
+                                                   ValueFormat="N0"
+                                                   StartTime="{Binding PowerChartStart}"
+                                                   IntervalMinutes="5"
+                                                   Margin="0,10,0,0"/>
+                    </Grid>
+                </Border>
+
+                <Grid Grid.Column="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="14"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Style="{StaticResource Card}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid>
+                                <TextBlock Text="实时负荷率" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="LOAD RATE" HorizontalAlignment="Right"
+                                           Style="{StaticResource Muted}" FontFamily="Bahnschrift, Segoe UI"/>
+                            </Grid>
+                            <controls:GaugeControl Grid.Row="1"
+                                                   Value="{Binding LoadRate}"
+                                                   Maximum="100"
+                                                   Unit="%"
+                                                   Caption="{Binding GaugeCaption}"
+                                                   Margin="0,2"/>
+                            <TextBlock Grid.Row="2" Text="{Binding GaugeFooter}"
+                                       Style="{StaticResource Muted}" HorizontalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Row="2" Style="{StaticResource Card}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Grid>
+                                <TextBlock Text="今日成本占比" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="COST MIX" HorizontalAlignment="Right"
+                                           Style="{StaticResource Muted}" FontFamily="Bahnschrift, Segoe UI"/>
+                            </Grid>
+                            <Grid Grid.Row="1" Margin="0,2,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="118"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <controls:DonutChartControl Items="{Binding DonutSlices}"
+                                                            CenterTitle="总成本"
+                                                            CenterValue="{Binding DonutCenterValue}"/>
+                                <ItemsControl Grid.Column="1" ItemsSource="{Binding DonutSlices}"
+                                              ItemTemplate="{StaticResource DonutLegendTemplate}"
+                                              VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- 预测 + 建议 -->
+            <Grid Height="300" Margin="0,14,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2.05*"/>
+                    <ColumnDefinition Width="1*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Style="{StaticResource Card}" Margin="0,0,14,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <StackPanel>
+                                <TextBlock Text="负荷预测" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="今日剩余时段 · 基于昨日同刻与近期趋势" Style="{StaticResource Muted}"
+                                           Margin="0,3,0,0"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding ForecastCaption}" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" MaxWidth="360"
+                                       TextWrapping="Wrap" TextAlignment="Right"
+                                       Foreground="{StaticResource AccentPurple}" FontSize="10.5"/>
+                        </Grid>
+                        <controls:LineChartControl Grid.Row="1"
+                                                   Series="{Binding ForecastSeries}"
+                                                   Labels="{Binding HourLabels}"
+                                                   YAxisUnit="kW"
+                                                   ValueFormat="N0"
+                                                   StartTime="{Binding PowerChartStart}"
+                                                   IntervalMinutes="5"
+                                                   Margin="0,10,0,0"/>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Column="1" Style="{StaticResource Card}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <StackPanel>
+                                <TextBlock Text="能耗洞察与建议" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="对比昨日同时刻自动生成" Style="{StaticResource Muted}"
+                                           Margin="0,3,0,0"/>
+                            </StackPanel>
+                            <Border Background="#151030" BorderBrush="#3D2E66" BorderThickness="1"
+                                    CornerRadius="4" Padding="7,2" VerticalAlignment="Top"
+                                    HorizontalAlignment="Right">
+                                <TextBlock Text="SMART INSIGHT" FontSize="8.5"
+                                           Foreground="{StaticResource AccentPurple}"
+                                           FontFamily="Bahnschrift, Segoe UI"/>
+                            </Border>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden"
+                                      HorizontalScrollBarVisibility="Disabled" Margin="0,7,0,0">
+                            <ItemsControl ItemsSource="{Binding Suggestions}"
+                                          ItemTemplate="{StaticResource SuggestionTemplate}"/>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
