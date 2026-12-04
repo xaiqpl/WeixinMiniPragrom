@@ -1,6 +1,10 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Windows.Media;
 using System.Windows.Threading;
+using EnergyVision.Compat;
 using EnergyVision.Models;
 using EnergyVision.Services;
 
@@ -254,7 +258,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         DateText = now.ToString("yyyy年MM月dd日 dddd", Zh);
         LastUpdateText = $"最后更新 {ClockText}";
 
-        int sample = Math.Clamp(
+        int sample = Num.Clamp(
             (int)(now.TimeOfDay.TotalMinutes / EnergyDataService.IntervalMinutes),
             0,
             EnergyDataService.SamplesPerDay - 1);
@@ -330,7 +334,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         double peakPower = _todayPower[0][peakIndex];
         var peakTime = _today.AddMinutes(peakIndex * EnergyDataService.IntervalMinutes);
 
-        LoadRate = Math.Clamp(power.LiveValue / electricity.Capacity * 100, 0, 100);
+        LoadRate = Num.Clamp(power.LiveValue / electricity.Capacity * 100, 0, 100);
         GaugeCaption = $"实时功率 {power.LiveValue:N0} kW / 额定 {electricity.Capacity:N0} kW";
         GaugeFooter = LoadRate < 60
             ? "负荷平稳 · 处于经济运行区间"
@@ -348,7 +352,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         double predictedDayEnd = todayEnergy;
         for (int i = sample + 1; i < EnergyDataService.SamplesPerDay; i++)
         {
-            if (double.IsFinite(forecast.Forecast[i]))
+            if (Num.IsFinite(forecast.Forecast[i]))
             {
                 predictedDayEnd += forecast.Forecast[i] * dt;
             }
@@ -460,7 +464,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         };
 
         var predicted = new double[EnergyDataService.SamplesPerDay];
-        Array.Fill(predicted, double.NaN);
+        Num.Fill(predicted, double.NaN);
         predicted[sample] = _todayPower[0][sample];
         for (int i = sample + 1; i < EnergyDataService.SamplesPerDay; i++)
         {
@@ -540,7 +544,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             Label = s.Name,
             SubText = $"今日 {s.CumulativeText} {s.CumulativeUnit}",
             ValueText = s.DeltaText,
-            Ratio = Math.Clamp(Math.Abs(s.DeltaPercent) / 12.0, 0.04, 1),
+            Ratio = Num.Clamp(Math.Abs(s.DeltaPercent) / 12.0, 0.04, 1),
             Color = s.DeltaPercent <= 0 ? Green : s.DeltaPercent <= 8 ? Amber : Red
         }).ToList();
 
@@ -739,7 +743,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private static double[] Mask(double[] values, int lastIndex)
     {
         var result = new double[values.Length];
-        Array.Fill(result, double.NaN);
+        Num.Fill(result, double.NaN);
         for (int i = 0; i <= lastIndex && i < values.Length; i++)
         {
             result[i] = values[i];

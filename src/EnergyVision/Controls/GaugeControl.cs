@@ -1,5 +1,7 @@
+using System;
 using System.Windows;
 using System.Windows.Media;
+using EnergyVision.Compat;
 
 namespace EnergyVision.Controls;
 
@@ -70,7 +72,7 @@ public class GaugeControl : FrameworkElement
         const double startAngle = 150;
         const double sweep = 240;
         double thickness = Math.Max(7, radius * 0.11);
-        double ratio = Maximum > 0 ? Math.Clamp(Value / Maximum, 0, 1) : 0;
+        double ratio = Maximum > 0 ? Num.Clamp(Value / Maximum, 0, 1) : 0;
 
         var trackPen = new Pen(Frozen(Color.FromRgb(0x12, 0x28, 0x44)), thickness)
         {

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Windows.Media;
 
 namespace EnergyVision.Models;
@@ -59,7 +61,7 @@ public sealed class SuggestionItem
 
 public sealed class MetricSnapshot
 {
-    public required MetricDefinition Definition { get; init; }
+    public MetricDefinition Definition { get; init; } = new MetricDefinition();
     public string Name => Definition.Name;
     public Color Color => Definition.Color;
     public string LiveUnit => Definition.LiveUnit;

@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using EnergyVision.Compat;
 
 namespace EnergyVision.Controls;
 
@@ -39,7 +43,7 @@ public class SparklineControl : FrameworkElement
             return;
         }
 
-        var values = Values?.Where(double.IsFinite).ToArray();
+        var values = Values?.Where(Num.IsFinite).ToArray();
         if (values is null || values.Length < 2)
         {
             return;

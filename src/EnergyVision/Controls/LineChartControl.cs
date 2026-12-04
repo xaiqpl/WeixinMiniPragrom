@@ -1,7 +1,11 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using EnergyVision.Compat;
 using EnergyVision.Models;
 
 namespace EnergyVision.Controls;
@@ -135,7 +139,7 @@ public class LineChartControl : FrameworkElement
         {
             foreach (var value in item.Values)
             {
-                if (double.IsFinite(value))
+                if (Num.IsFinite(value))
                 {
                     maxValue = Math.Max(maxValue, value);
                     hasData = true;
@@ -186,7 +190,7 @@ public class LineChartControl : FrameworkElement
             {
                 double x = plot.Left + plot.Width * i / (labels.Count - 1);
                 var text = Text(labels[i], typeface, 9.5, labelBrush, dpi);
-                double tx = Math.Clamp(x - text.Width / 2, plot.Left, plot.Right - text.Width);
+                double tx = Num.Clamp(x - text.Width / 2, plot.Left, plot.Right - text.Width);
                 dc.DrawText(text, new Point(tx, plot.Bottom + 7));
 
                 if (i > 0 && i < labels.Count - 1)
@@ -219,14 +223,14 @@ public class LineChartControl : FrameworkElement
                 for (int i = 0; i < item.Values.Count; i++)
                 {
                     double value = item.Values[i];
-                    if (!double.IsFinite(value))
+                    if (!Num.IsFinite(value))
                     {
                         started = false;
                         continue;
                     }
 
                     double x = plot.Left + plot.Width * i / denominator;
-                    double y = plot.Bottom - Math.Clamp(value / yMax, 0, 1) * plot.Height;
+                    double y = plot.Bottom - Num.Clamp(value / yMax, 0, 1) * plot.Height;
                     var point = new Point(x, y);
 
                     if (!started)
@@ -303,13 +307,13 @@ public class LineChartControl : FrameworkElement
             int count = series.Values.Count;
             while (index < count)
             {
-                while (index < count && !double.IsFinite(series.Values[index]))
+                while (index < count && !Num.IsFinite(series.Values[index]))
                 {
                     index++;
                 }
 
                 int start = index;
-                while (index < count && double.IsFinite(series.Values[index]))
+                while (index < count && Num.IsFinite(series.Values[index]))
                 {
                     index++;
                 }
@@ -321,13 +325,13 @@ public class LineChartControl : FrameworkElement
                 }
 
                 double startX = plot.Left + plot.Width * start / denominator;
-                double startY = plot.Bottom - Math.Clamp(series.Values[start] / yMax, 0, 1) * plot.Height;
+                double startY = plot.Bottom - Num.Clamp(series.Values[start] / yMax, 0, 1) * plot.Height;
                 context.BeginFigure(new Point(startX, startY), true, true);
 
                 for (int i = start + 1; i <= end; i++)
                 {
                     double x = plot.Left + plot.Width * i / denominator;
-                    double y = plot.Bottom - Math.Clamp(series.Values[i] / yMax, 0, 1) * plot.Height;
+                    double y = plot.Bottom - Num.Clamp(series.Values[i] / yMax, 0, 1) * plot.Height;
                     context.LineTo(new Point(x, y), true, false);
                 }
 
@@ -358,7 +362,7 @@ public class LineChartControl : FrameworkElement
         Typeface typeface,
         double dpi)
     {
-        int index = Math.Clamp(_hoverIndex, 0, maxLength - 1);
+        int index = Num.Clamp(_hoverIndex, 0, maxLength - 1);
         double x = plot.Left + plot.Width * index / Math.Max(1, maxLength - 1);
 
         var crossBrush = new SolidColorBrush(Color.FromArgb(120, 0x6E, 0x9E, 0xD8));
@@ -377,13 +381,13 @@ public class LineChartControl : FrameworkElement
 
         foreach (var item in series)
         {
-            if (index >= item.Values.Count || !double.IsFinite(item.Values[index]))
+            if (index >= item.Values.Count || !Num.IsFinite(item.Values[index]))
             {
                 continue;
             }
 
             double value = item.Values[index];
-            double y = plot.Bottom - Math.Clamp(value / yMax, 0, 1) * plot.Height;
+            double y = plot.Bottom - Num.Clamp(value / yMax, 0, 1) * plot.Height;
             markerY = y;
             hasValue = true;
 
@@ -416,7 +420,7 @@ public class LineChartControl : FrameworkElement
             boxX = x - boxWidth - 14;
         }
 
-        double boxY = Math.Clamp(markerY - boxHeight / 2, 4, Math.Max(4, height - boxHeight - 4));
+        double boxY = Num.Clamp(markerY - boxHeight / 2, 4, Math.Max(4, height - boxHeight - 4));
 
         var background = new SolidColorBrush(Color.FromArgb(242, 0x0A, 0x16, 0x2C));
         background.Freeze();
@@ -471,7 +475,7 @@ public class LineChartControl : FrameworkElement
 
         double ratio = (position.X - plot.Left) / plot.Width;
         int index = (int)Math.Round(ratio * (maxLength - 1));
-        index = Math.Clamp(index, 0, maxLength - 1);
+        index = Num.Clamp(index, 0, maxLength - 1);
 
         if (index != _hoverIndex)
         {

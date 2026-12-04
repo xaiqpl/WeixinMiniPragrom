@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using EnergyVision.Compat;
 using EnergyVision.Models;
 
 namespace EnergyVision.Controls;
@@ -49,7 +53,7 @@ public class RankBarsControl : FrameworkElement
         double barLeft = labelWidth;
         double barWidth = Math.Max(20, width - labelWidth - valueWidth - 12);
         double rowHeight = height / items.Count;
-        double barHeight = Math.Clamp(rowHeight * 0.26, 6, 11);
+        double barHeight = Num.Clamp(rowHeight * 0.26, 6, 11);
 
         for (int i = 0; i < items.Count; i++)
         {
@@ -74,7 +78,7 @@ public class RankBarsControl : FrameworkElement
             var track = new Rect(barLeft, centerY - barHeight / 2, barWidth, barHeight);
             dc.DrawRoundedRectangle(trackBrush, null, track, barHeight / 2, barHeight / 2);
 
-            double fillWidth = Math.Max(3, barWidth * Math.Clamp(item.Ratio, 0, 1));
+            double fillWidth = Math.Max(3, barWidth * Num.Clamp(item.Ratio, 0, 1));
             var glowBrush = new SolidColorBrush(Color.FromArgb(60, item.Color.R, item.Color.G, item.Color.B));
             glowBrush.Freeze();
             var coreBrush = new SolidColorBrush(item.Color);

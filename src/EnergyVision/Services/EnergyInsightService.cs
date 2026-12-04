@@ -1,3 +1,5 @@
+using System;
+using EnergyVision.Compat;
 using EnergyVision.Models;
 
 namespace EnergyVision.Services;
@@ -19,7 +21,7 @@ public sealed class EnergyInsightService
         int currentIndex)
     {
         int count = today.Length;
-        currentIndex = Math.Clamp(currentIndex, 0, count - 1);
+        currentIndex = Num.Clamp(currentIndex, 0, count - 1);
 
         double todayAvg = 0;
         double yesterdayAvg = 0;
@@ -33,10 +35,10 @@ public sealed class EnergyInsightService
         todayAvg /= sampleCount;
         yesterdayAvg /= sampleCount;
 
-        double scale = yesterdayAvg > 1e-6 ? Math.Clamp(todayAvg / yesterdayAvg, 0.8, 1.2) : 1.0;
+        double scale = yesterdayAvg > 1e-6 ? Num.Clamp(todayAvg / yesterdayAvg, 0.8, 1.2) : 1.0;
         double slope = Slope(today, Math.Max(0, currentIndex - 11), currentIndex);
         var forecast = new double[count];
-        Array.Fill(forecast, double.NaN);
+        Num.Fill(forecast, double.NaN);
         double previous = today[currentIndex];
 
         for (int i = currentIndex + 1; i < count; i++)
@@ -45,7 +47,7 @@ public sealed class EnergyInsightService
             double baseline = yesterday[i] * scale;
             double trend = ahead <= 48 ? slope * ahead * Math.Pow(0.93, ahead - 1) : 0;
             double value = baseline + trend;
-            value = Math.Clamp(value, definition.BaseLoad * 0.45, definition.Capacity * 1.05);
+            value = Num.Clamp(value, definition.BaseLoad * 0.45, definition.Capacity * 1.05);
             value = ahead == 1 ? value * 0.65 + today[currentIndex] * 0.35 : value * 0.72 + previous * 0.28;
             forecast[i] = value;
             previous = value;
